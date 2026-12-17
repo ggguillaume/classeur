@@ -1,0 +1,114 @@
+import sys
+from pathlib import Path
+
+sys.path.insert(
+    0, str(Path(__file__).resolve().parents[1] / "apps/worker/src")
+)
+
+from worker.workflows import rules
+
+
+def test_sanitize_component_removes_path_separators():
+    assert rules.sanitize_component('a/b\\c:d*e?f"g<h>i|j') == "a b c d e f g h i j"
+
+
+def test_sanitize_component_trims_and_limits():
+    assert rules.sanitize_component("  nom   du client  ") == "nom du client"
+    assert len(rules.sanitize_component("x" * 200)) == 80
+    assert rules.sanitize_component(None) == ""
+    assert rules.sanitize_component("...") == ""
+
+
+def test_parse_extraction_valid_json():
+    ext = rules.parse_extraction(
+        '{"client": "Ferme Dupont", "cheval": "Éclair", "confiance": 0.95, "motif": "facture"}'
+    )
+    assert ext.client == "Ferme Dupont"
+    assert ext.cheval == "Éclair"
+    assert ext.confiance == 0.95
+    assert ext.motif == "facture"
+
+
+def test_parse_extraction_fenced_json():
+    ext = rules.parse_extraction(
+        '```json\n{"client": "A", "cheval": "B", "confiance": 0.5, "motif": "m"}\n```'
+    )
+    assert ext.client == "A" and ext.cheval == "B"
+
+
+def test_parse_extraction_clamps_confiance():
+    ext = rules.parse_extraction(
+        '{"client": "A", "cheval": "B", "confiance": 7, "motif": "m"}'
+    )
+    assert ext.confiance == 1.0
+    ext = rules.parse_extraction(
+        '{"client": "A", "cheval": "B", "confiance": "nul", "motif": "m"}'
+    )
+    assert ext.confiance == 0.0
+
+
+def test_is_confident():
+    ext = rules.Extraction(client="A", cheval="B", confiance=0.9, motif="")
+    assert rules.is_confident(ext, 0.8)
+    assert not rules.is_confident(ext, 0.95)
+    ext_low = rules.Extraction(client=None, cheval="B", confiance=0.99, motif="")
+    assert not rules.is_confident(ext_low, 0.8)
+
+
+def test_build_destination_classified():
+    dest = rules.build_destination("Ferme Dupont", "Éclair", "facture.pdf", False)
+    assert dest == "Ferme Dupont/Éclair/facture.pdf"
+
+
+def test_build_destination_quarantine():
+    dest = rules.build_destination("A", "B", "scan.pdf", True)
+    assert dest == "A-verifier/scan.pdf"
+    dest = rules.build_destination(None, None, "illisible.pdf", True)
+    assert dest == "A-verifier/illisible.pdf"
+
+
+def test_build_destination_adds_pdf_extension():
+    dest = rules.build_destination("A", "B", "rapport", False)
+    assert dest == "A/B/rapport.pdf"
+
+
+def test_build_destination_sanitizes_filename():
+    dest = rules.build_destination("A", "B", "../../etc/passwd.pdf", False)
+    assert ".." not in dest
+    assert dest.startswith("A/B/")
+
+
+def _message_with_parts(parts):
+    return {"payload": {"parts": parts}}
+
+
+def test_extract_pdf_attachments_nested():
+    message = _message_with_parts(
+        [
+            {
+                "filename": "",
+                "parts": [
+                    {
+                        "filename": "facture.pdf",
+                        "body": {"attachmentId": "att-1", "size": 1234},
+                    },
+                    {
+                        "filename": "image.png",
+                        "body": {"attachmentId": "att-2", "size": 10},
+                    },
+                ],
+            },
+            {
+                "filename": "devis.PDF",
+                "body": {"attachmentId": "att-3", "size": 50},
+            },
+        ]
+    )
+    found = rules.extract_pdf_attachments(message)
+    assert [f["attachment_id"] for f in found] == ["att-1", "att-3"]
+    assert found[0]["filename"] == "facture.pdf"
+
+
+def test_extract_pdf_attachments_empty():
+    assert rules.extract_pdf_attachments({"payload": {}}) == []
+    assert rules.extract_pdf_attachments({}) == []

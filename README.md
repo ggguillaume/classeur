@@ -1,4 +1,65 @@
-# classeur
+# tri-pdf-mails
 
-Dépôt du workflow `tri-pdf-mails` : classement automatique des PDF reçus par Gmail
-(dossier réseau `<Client>/<Cheval>/`, dossier `A-verifier/` en cas de doute).
+Workflow Mistral qui balaie une boîte Gmail, extrait le texte des PDF joints,
+en déduit le nom du client et du cheval (appel modèle, JSON strict), classe chaque
+PDF dans `<Client>/<Cheval>/` sur un dossier réseau, et archive le mail traité.
+Les PDF illisibles ou à faible confiance partent dans `A-verifier/`.
+
+## Prérequis
+
+- Un credential **gmail** partagé au niveau **workspace** dans Mistral Studio
+  (le schedule tourne en tant que déploiement, jamais en OBO).
+- Un **secret de workspace** (ou variable d'environnement) `MISTRAL_API_KEY`.
+- Le chemin du partage réseau dans `NETWORK_SHARE_ROOT`
+  (ex. `\\serveur\partage\PDF` sous Windows, `/mnt/partage/PDF` sous Linux),
+  lisible/écrivable par le compte qui lance le worker.
+- Python 3.12+, `uv`, et la Mistral CLI (`mistral dev`).
+
+## Installation
+
+```bash
+cp .env.example .env  # renseigner MISTRAL_API_KEY, DEPLOYMENT_NAME, NETWORK_SHARE_ROOT
+uv sync
+```
+
+## Lancement du worker (sur le poste qui voit le partage réseau)
+
+```bash
+set -a; source .env; set +a   # ou équivalent Windows
+mistral dev
+```
+
+Le worker enregistre le workflow `tri-pdf-mails` et attend les exécutions.
+
+## Planification (toutes les 15 minutes)
+
+```bash
+python scripts/create_schedule.py
+```
+
+Le schedule déclenche `tri-pdf-mails` avec
+`{"max_messages": 20, "confidence_threshold": 0.8}` toutes les `PT15M`.
+
+## Test manuel
+
+```bash
+curl -X POST https://api.mistral.ai/v1/workflows/tri-pdf-mails/execute \
+  -H "Authorization: Bearer $MISTRAL_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"input": {"max_messages": 5}, "wait_for_result": true}'
+```
+
+## Tests
+
+```bash
+uv run pytest
+```
+
+## Limites
+
+- Charge utile d'une activity limitée à 2 Mo : les très gros PDF joints peuvent
+  nécessiter un découpage (offloading) non implémenté ici.
+- Un mail n'est archivé que si tous ses PDF ont été traités (classés ou en
+  `A-verifier/`) ; en cas d'erreur API, le mail reste en boîte de réception et
+  sera retenté au passage suivant.
+- Si un fichier du même nom existe déjà, le nouveau est suffixé `-doublon`.

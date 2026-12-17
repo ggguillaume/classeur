@@ -1,0 +1,15 @@
+[project]
+name = "tri-pdf-mails"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+    "mistralai>=3.8",
+    "mistralai-workflows[mistralai]>=4",
+    "pydantic>=2",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
