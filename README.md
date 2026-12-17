@@ -13,28 +13,41 @@ Les PDF illisibles ou à faible confiance partent dans `A-verifier/`.
 - Le chemin du partage réseau dans `NETWORK_SHARE_ROOT`
   (ex. `\\serveur\partage\PDF` sous Windows, `/mnt/partage/PDF` sous Linux),
   lisible/écrivable par le compte qui lance le worker.
-- Python 3.12+, `uv`, et la Mistral CLI (`mistral dev`).
+- Python 3.12+ et `uv` (Windows 11, macOS ou Linux). Le worker se lance
+  directement avec `uv run python`, aucun CLI supplémentaire requis.
 
 ## Installation
 
 ```bash
-cp .env.example .env  # renseigner MISTRAL_API_KEY, DEPLOYMENT_NAME, NETWORK_SHARE_ROOT
+cp .env.example .env   # puis renseigner MISTRAL_API_KEY, DEPLOYMENT_NAME, NETWORK_SHARE_ROOT
 uv sync
 ```
+
+Sous Windows 11 (PowerShell) :
+
+```powershell
+Copy-Item .env.example .env   # puis éditer .env : MISTRAL_API_KEY, DEPLOYMENT_NAME, NETWORK_SHARE_ROOT=\\serveur\partage\PDF
+uv sync
+```
+
+Le fichier `.env` est lu automatiquement par `worker.py` au démarrage
+(chargé dans l'environnement, y compris pour les processus des activities).
 
 ## Lancement du worker (sur le poste qui voit le partage réseau)
 
 ```bash
-set -a; source .env; set +a   # ou équivalent Windows
-mistral dev
+uv run python apps/worker/src/worker/entrypoints/worker.py
 ```
 
-Le worker enregistre le workflow `tri-pdf-mails` et attend les exécutions.
+Sous Windows 11, `DEPLOYMENT_NAME` doit être défini (dans `.env` ou via
+`$env:DEPLOYMENT_NAME="tri-pdf-mails"`). Le worker enregistre le workflow
+`tri-pdf-mails` et attend les exécutions. Le laisser tourner en permanence
+(ex. tâche planifiée au démarrage de session).
 
 ## Planification (toutes les 15 minutes)
 
 ```bash
-python scripts/create_schedule.py
+uv run python scripts/create_schedule.py
 ```
 
 Le schedule déclenche `tri-pdf-mails` avec

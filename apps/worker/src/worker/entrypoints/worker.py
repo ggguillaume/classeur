@@ -1,11 +1,29 @@
 import asyncio
 import os
+import sys
+from pathlib import Path
 
-import mistralai.workflows as workflows
-from mistralai.client import Mistral
+SRC_DIR = Path(__file__).resolve().parents[2]
+PROJECT_ROOT = Path(__file__).resolve().parents[4]
+sys.path.insert(0, str(SRC_DIR))
+
+
+def load_dotenv(path: Path) -> None:
+    if not path.exists():
+        return
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        os.environ.setdefault(key.strip(), value.strip())
 
 
 async def main() -> None:
+    load_dotenv(PROJECT_ROOT / ".env")
+    import mistralai.workflows as workflows
+    from mistralai.client import Mistral
+
     async with Mistral(api_key=os.environ["MISTRAL_API_KEY"]) as client:
         workflow_classes = workflows.discover_all_workflows_in_package(
             "worker.workflows"
