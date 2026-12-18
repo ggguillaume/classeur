@@ -188,16 +188,42 @@ async def imap_list_unseen(
         imap.logout()
 
 
-@workflows.activity(start_to_close_timeout=timedelta(minutes=2))
-async def imap_fetch_message(uid: str, mailbox: str) -> str:
+@workflows.activity(start_to_close_timeout=timedelta(minutes=3))
+async def imap_fetch_pdf_parts(uid: str, mailbox: str) -> list[dict]:
     imap = imap_connect()
     try:
         imap.select(mailbox)
-        status, data = imap.uid("fetch", uid, "(BODY.PEEK[])")
-        if status != "OK" or not data or data[0] is None:
-            raise RuntimeError(f"IMAP fetch failed for uid {uid}")
-        raw = data[0][1]
-        return base64.b64encode(raw).decode("ascii")
+        status, data = imap.uid("fetch", uid, "(BODYSTRUCTURE)")
+        parts: list[dict] = []
+        if status == "OK" and data and data[0] and isinstance(data[0], tuple):
+            for part_number, filename in rules.parse_bodystructure(data[0][1]):
+                part_status, pdata = imap.uid(
+                    "fetch", uid, f"(BODY.PEEK[{part_number}])"
+                )
+                if (
+                    part_status == "OK"
+                    and pdata
+                    and pdata[0]
+                    and isinstance(pdata[0], tuple)
+                ):
+                    payload = pdata[0][1]
+                    parts.append(
+                        {
+                            "filename": filename,
+                            "payload_b64": base64.b64encode(payload).decode("ascii"),
+                        }
+                    )
+        if not parts:
+            status, data = imap.uid("fetch", uid, "(BODY.PEEK[])")
+            if (
+                status == "OK"
+                and data
+                and data[0]
+                and isinstance(data[0], tuple)
+            ):
+                raw_b64 = base64.b64encode(data[0][1]).decode("ascii")
+                parts = rules.extract_pdf_attachments_mime(raw_b64)
+        return parts
     finally:
         imap.logout()
 
@@ -290,8 +316,15 @@ class TriPdfMailsWorkflow:
                 input.max_messages, input.imap_mailbox, input.max_age_days
             )
             for uid in uids:
-                raw_b64 = await imap_fetch_message(uid, input.imap_mailbox)
-                attachments = rules.extract_pdf_attachments_mime(raw_b64)
+                try:
+                    attachments = await imap_fetch_pdf_parts(
+                        uid, input.imap_mailbox
+                    )
+                except Exception as error:
+                    summary["errors"].append(
+                        {"message_id": uid, "file": None, "error": str(error)}
+                    )
+                    continue
                 if not attachments:
                     continue
                 message_failed = False

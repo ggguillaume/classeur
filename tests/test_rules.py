@@ -161,3 +161,20 @@ def test_normalize_unc_root_simple():
 
 def test_normalize_unc_root_linux_path_unchanged():
     assert rules.normalize_unc_root("/mnt/partage/PDF/") == "/mnt/partage/PDF"
+
+
+def test_parse_bodystructure_multipart():
+    struct = [
+        b"multipart", b"mixed",
+        [[b"name", None]], None, None, None, None,
+        [
+            [b"text", b"plain", [[b"charset", b"utf-8"]], None, None, b"7bit", 12],
+            [b"application", b"pdf", [[b"name", b"facture.pdf"]], None, None, b"base64", 1234],
+            [b"application", b"pdf", [[b"name", b"devis.PDF"]], None, None, b"base64", 99],
+            [b"image", b"png", [[b"name", b"logo.png"]], None, None, b"base64", 50],
+        ],
+    ]
+    assert rules.parse_bodystructure(struct) == [
+        ("2", "facture.pdf"),
+        ("3", "devis.PDF"),
+    ]

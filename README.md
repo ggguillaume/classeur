@@ -91,8 +91,11 @@ uv run pytest
 
 ## Limites
 
-- Charge utile d'une activity limitée à 2 Mo : les très gros PDF joints peuvent
-  nécessiter un découpage (offloading) non implémenté ici.
+- Charge utile d'une activity limitée à 2 Mo : en IMAP, chaque pièce jointe est
+  téléchargée individuellement (BODYSTRUCTURE), donc un mail avec beaucoup de PJ
+  fonctionne ; en revanche, **une seule PJ de plus de ~1,5 Mo peut échouer**.
+  Un mail en erreur ne bloque pas les autres (erreur consignée, mail non
+  déplacé, retenté au passage suivant).
 - Un mail n'est archivé que si tous ses PDF ont été traités (classés ou en
   `A-verifier/`) ; en cas d'erreur API, le mail reste en boîte de réception et
   sera retenté au passage suivant.
