@@ -64,8 +64,12 @@ Sous Windows 11, `DEPLOYMENT_NAME` doit être défini (dans `.env` ou via
 ## Planification (toutes les 15 minutes)
 
 ```bash
-uv run --env-file .env python scripts/create_schedule.py
+uv run python scripts/create_schedule.py
 ```
+
+(Le script lit lui-même le `.env` à la racine du projet. Note : la valeur de
+`NETWORK_SHARE_ROOT` doit être **entre guillemets** dans `.env`, ex.
+`NETWORK_SHARE_ROOT="\\serveur\partage\PDF"`.)
 
 Le schedule déclenche `tri-pdf-mails` avec
 `{"max_messages": 20, "confidence_threshold": 0.8}` toutes les `PT15M`.

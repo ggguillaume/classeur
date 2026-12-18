@@ -1,11 +1,18 @@
 import asyncio
 import os
+import sys
+from pathlib import Path
 
-from mistralai import models
-from mistralai.client import Mistral
+sys.path.insert(
+    0, str(Path(__file__).resolve().parents[1] / "apps/worker/src")
+)
+from worker.workflows.rules import load_project_env
+
+from mistralai.client import Mistral, models
 
 
 async def main() -> None:
+    load_project_env()
     async with Mistral(api_key=os.environ["MISTRAL_API_KEY"]) as client:
         response = await client.workflows.schedules.schedule_workflow_async(
             workflow_identifier="tri-pdf-mails",
