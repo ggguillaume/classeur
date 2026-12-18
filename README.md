@@ -105,6 +105,15 @@ dossier** (le dossier existant est réutilisé).
   uv run python scripts/merge_duplicate_clients.py --root "\\192.168.0.100\travaux\PDF"
   ```
 
+## Client vs vétérinaire
+
+L'extraction distingue désormais les rôles : `client` = propriétaire du
+cheval, `veterinaire` = praticien émetteur (champ `veterinaire`, jamais utilisé
+pour le classement). Un « client » qui ressemble à un vétérinaire (Dr, clinique…)
+est automatiquement envoyé en `A-verifier/`. Le type de document
+(`facture`, `analyse de laboratoire`, `compte-rendu vétérinaire`…) est aussi
+extrait et journalisé dans le résumé du run.
+
 ## Limites
 
 - Charge utile d'une activity limitée à 2 Mo : en IMAP, chaque pièce jointe est

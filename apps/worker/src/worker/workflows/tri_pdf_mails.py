@@ -21,10 +21,17 @@ OCR_MODEL = "mistral-ocr-latest"
 EXTRACT_MODEL = "mistral-small-latest"
 
 EXTRACTION_PROMPT = """Tu es un extracteur de données pour un centre équestre.
-À partir du texte d'un document PDF, extrais le nom du client (propriétaire) et le nom du cheval concernés.
+À partir du texte d'un document PDF, extrais les informations suivantes.
+
+Rôles à distinguer impérativement :
+- "client" = le PROPRIÉTAIRE du cheval (ligne « Client », « Propriétaire », adresse de facturation du propriétaire).
+- "veterinaire" = le vétérinaire praticien émetteur du document (ligne « Vétérinaire », « Dr ... », en-tête de clinique vétérinaire). NE JAMAIS mettre le vétérinaire dans "client".
+- "cheval" = le nom du cheval concerné.
+- "type_document" = facture, devis, compte-rendu vétérinaire, analyse de laboratoire, ordonnance, autre.
+
 Réponds UNIQUEMENT avec un objet JSON valide, sans texte autour :
-{"client": "<nom du client ou null>", "cheval": "<nom du cheval ou null>", "confiance": <nombre entre 0 et 1>, "motif": "<justification courte>"}
-Mets "confiance" basse (0.0 à 0.4) si le texte est illisible, ne mentionne aucun cheval, ou est ambigu.
+{"client": "<nom du propriétaire ou null>", "cheval": "<nom du cheval ou null>", "veterinaire": "<nom du vétérinaire ou null>", "type_document": "<type>", "confiance": <nombre entre 0 et 1>, "motif": "<justification courte>"}
+Mets "confiance" basse (0.0 à 0.4) si le texte est illisible, ne mentionne aucun cheval, ou si client et vétérinaire sont ambigus.
 Texte du document :
 """
 
@@ -65,7 +72,7 @@ async def process_pdf(
             client_folder = await resolve_client_folder(extraction["client"])
         needs_review = not rules.is_confident(
             rules.Extraction(
-                client=client_folder,
+                client=extraction["client"],
                 cheval=extraction["cheval"],
                 confiance=extraction["confiance"],
                 motif=extraction["motif"],
@@ -83,6 +90,10 @@ async def process_pdf(
             "message_id": message_id,
             "file": filename,
             "destination": destination,
+            "client": client_folder,
+            "cheval": extraction["cheval"],
+            "veterinaire": extraction.get("veterinaire"),
+            "type_document": extraction.get("type_document"),
             "confiance": extraction["confiance"],
             "motif": extraction["motif"],
         }
@@ -277,6 +288,8 @@ async def extract_client_cheval(markdown: str) -> dict:
     return {
         "client": extraction.client,
         "cheval": extraction.cheval,
+        "veterinaire": extraction.veterinaire,
+        "type_document": extraction.type_document,
         "confiance": extraction.confiance,
         "motif": extraction.motif,
     }

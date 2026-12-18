@@ -191,3 +191,25 @@ def test_normalize_client_key_groups_variants():
     assert rules.normalize_client_key("MADAME CAMPION FLORE") != rules.normalize_client_key(
         "Fabrice Chappet"
     )
+
+
+def test_parse_extraction_vet_fields():
+    ext = rules.parse_extraction(
+        '{"client": "Ferme Dupont", "cheval": "Éclair", "veterinaire": "Dr Martin", "type_document": "analyse de laboratoire", "confiance": 0.9, "motif": "roles clairs"}'
+    )
+    assert ext.veterinaire == "Dr Martin"
+    assert ext.type_document == "analyse de laboratoire"
+
+
+def test_is_confident_rejects_vet_as_client():
+    ext = rules.Extraction(client="Dr Martin", cheval="Éclair", confiance=0.99, motif="")
+    assert not rules.is_confident(ext, 0.8)
+    ext2 = rules.Extraction(client="Ferme Dupont", cheval="Éclair", confiance=0.9, motif="")
+    assert rules.is_confident(ext2, 0.8)
+
+
+def test_looks_like_vet():
+    assert rules.looks_like_vet("Dr Martin")
+    assert rules.looks_like_vet("Clinique vétérinaire du Sud")
+    assert not rules.looks_like_vet("Ferme Dupont")
+    assert not rules.looks_like_vet(None)

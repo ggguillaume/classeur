@@ -79,7 +79,19 @@ class Extraction:
     cheval: str | None
     confiance: float
     motif: str
+    veterinaire: str | None = None
+    type_document: str | None = None
     raw: str = field(repr=False, default="")
+
+
+VET_MARKERS = ("dr ", "docteur", "veterinaire", "vétérinaire", "clinique", "vet ")
+
+
+def looks_like_vet(name: str | None) -> bool:
+    if not name:
+        return False
+    lowered = name.lower()
+    return any(marker in lowered for marker in VET_MARKERS)
 
 
 def sanitize_component(name: str | None) -> str:
@@ -107,6 +119,8 @@ def parse_extraction(raw: str) -> Extraction:
         cheval=sanitize_component(data.get("cheval")) or None,
         confiance=confiance,
         motif=str(data.get("motif", "")),
+        veterinaire=sanitize_component(data.get("veterinaire")) or None,
+        type_document=sanitize_component(data.get("type_document")) or None,
         raw=raw,
     )
 
@@ -114,6 +128,7 @@ def parse_extraction(raw: str) -> Extraction:
 def is_confident(extraction: Extraction, threshold: float) -> bool:
     return (
         extraction.client is not None
+        and not looks_like_vet(extraction.client)
         and extraction.cheval is not None
         and extraction.confiance >= threshold
     )
