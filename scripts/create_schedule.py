@@ -14,6 +14,7 @@ async def main() -> None:
                 input={
                     "mail_source": os.environ.get("MAIL_SOURCE", "gmail"),
                     "max_messages": 20,
+                    "max_age_days": int(os.environ.get("MAIL_MAX_AGE_DAYS", "30")),
                     "confidence_threshold": 0.8,
                 },
                 intervals=[models.ScheduleInterval(every="PT15M")],

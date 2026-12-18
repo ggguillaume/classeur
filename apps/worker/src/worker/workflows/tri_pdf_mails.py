@@ -1,7 +1,7 @@
 import base64
 import imaplib
 import os
-from datetime import timedelta
+from datetime import date, timedelta
 
 import mistralai.workflows as workflows
 from mistralai.workflows import Depends
@@ -34,9 +34,21 @@ class TriPdfMailsInput(BaseModel):
     mail_source: str = "gmail"
     query: str = "in:inbox has:attachment filename:pdf"
     max_messages: int = 20
+    max_age_days: int = 30
     confidence_threshold: float = 0.8
     imap_mailbox: str = "INBOX"
     imap_processed_folder: str = "Traites"
+
+
+MONTHS_EN = [
+    "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+    "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+]
+
+
+def imap_since_date(max_age_days: int) -> str:
+    since = date.today() - timedelta(days=max_age_days)
+    return f"{since.day:02d}-{MONTHS_EN[since.month - 1]}-{since.year}"
 
 
 async def process_pdf(
@@ -160,11 +172,15 @@ def imap_connect() -> imaplib.IMAP4_SSL:
 
 
 @workflows.activity(start_to_close_timeout=timedelta(minutes=1))
-async def imap_list_unseen(max_results: int, mailbox: str) -> list[str]:
+async def imap_list_unseen(
+    max_results: int, mailbox: str, max_age_days: int
+) -> list[str]:
     imap = imap_connect()
     try:
         imap.select(mailbox)
-        status, data = imap.uid("search", None, "UNSEEN")
+        status, data = imap.uid(
+            "search", None, "UNSEEN", f"SINCE {imap_since_date(max_age_days)}"
+        )
         if status != "OK":
             return []
         uids = data[0].split()
@@ -243,7 +259,12 @@ async def write_pdf_file(relative_path: str, pdf_b64: str) -> str:
     rules.load_project_env()
     if not os.environ.get("NETWORK_SHARE_ROOT"):
         raise RuntimeError("NETWORK_SHARE_ROOT manquant dans le .env du projet")
-    root = os.environ["NETWORK_SHARE_ROOT"].rstrip("/\\")
+    root = rules.normalize_unc_root(os.environ["NETWORK_SHARE_ROOT"])
+    if root in ("", "\\\\"):
+        raise RuntimeError(
+            "NETWORK_SHARE_ROOT invalide : indiquez un chemin UNC du type "
+            "\\\\serveur\\partage\\PDF"
+        )
     destination = os.path.join(root, *relative_path.split("/"))
     os.makedirs(os.path.dirname(destination), exist_ok=True)
     if os.path.exists(destination):
@@ -266,7 +287,9 @@ class TriPdfMailsWorkflow:
             "errors": [],
         }
         if input.mail_source == "imap":
-            uids = await imap_list_unseen(input.max_messages, input.imap_mailbox)
+            uids = await imap_list_unseen(
+                input.max_messages, input.imap_mailbox, input.max_age_days
+            )
             for uid in uids:
                 raw_b64 = await imap_fetch_message(uid, input.imap_mailbox)
                 attachments = rules.extract_pdf_attachments_mime(raw_b64)
@@ -289,7 +312,8 @@ class TriPdfMailsWorkflow:
                     summary["processed_messages"] += 1
         else:
             message_ids = await list_pdf_message_ids(
-                input.query, input.max_messages
+                f"{input.query} newer_than:{input.max_age_days}d",
+                input.max_messages,
             )
             for message_id in message_ids:
                 message = await get_message(message_id)

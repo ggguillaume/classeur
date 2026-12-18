@@ -15,6 +15,9 @@ Les PDF illisibles ou à faible confiance partent dans `A-verifier/`.
   Choisir la source avec `MAIL_SOURCE=imap` (ou `gmail`) dans `.env`.
   En IMAP, les mails traités sont déplacés vers le dossier `Traites`
   (`IMAP_PROCESSED_FOLDER`) ; seuls les mails **non lus** de `INBOX` sont balayés.
+- **Âge maximal des mails** : `MAIL_MAX_AGE_DAYS=30` dans `.env` — seuls les mails
+  de moins de 30 jours sont explorés (paramètre `max_age_days` de l'entrée du
+  workflow ; en Gmail : `newer_than:30d`, en IMAP : `SINCE <date>`).
 - Un **secret de workspace** (ou variable d'environnement) `MISTRAL_API_KEY`.
 - Le chemin du partage réseau dans `NETWORK_SHARE_ROOT`
   (ex. `\\serveur\partage\PDF` sous Windows, `/mnt/partage/PDF` sous Linux),

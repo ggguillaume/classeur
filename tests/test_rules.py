@@ -149,3 +149,15 @@ def test_extract_pdf_attachments_mime_without_pdf():
     msg.set_content("texte seul")
     raw_b64 = base64.b64encode(msg.as_bytes()).decode("ascii")
     assert rules.extract_pdf_attachments_mime(raw_b64) == []
+
+
+def test_normalize_unc_root_doubled_backslashes():
+    assert rules.normalize_unc_root("\\\\\\\\serveur\\\\partage\\\\PDF") == "\\\\serveur\\partage\\PDF"
+
+
+def test_normalize_unc_root_simple():
+    assert rules.normalize_unc_root("\\\\serveur\\partage\\PDF\\") == "\\\\serveur\\partage\\PDF"
+
+
+def test_normalize_unc_root_linux_path_unchanged():
+    assert rules.normalize_unc_root("/mnt/partage/PDF/") == "/mnt/partage/PDF"
