@@ -12,7 +12,7 @@ QUARANTINE_DIR = "A-verifier"
 def normalize_unc_root(value: str) -> str:
     v = value.strip().strip('"')
     had_unc = v.startswith("\\")
-    v = re.sub(r"\\{2,}", "\\", v)
+    v = re.sub(r"\\{2,}", lambda m: "\\", v)
     v = v.rstrip("\\/")
     if had_unc:
         v = "\\\\" + v.lstrip("\\")
