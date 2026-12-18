@@ -15,7 +15,7 @@ from pydantic import BaseModel
 
 from worker.workflows import rules
 
-gmail_connector = connector("gmail", run_as="deployment")
+gmail_connector = connector("gmail", run_as="deployment", auto_auth=False)
 
 GMAIL_API_BASE = "https://gmail.googleapis.com/gmail/v1"
 OCR_MODEL = "mistral-ocr-latest"
