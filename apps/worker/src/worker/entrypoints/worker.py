@@ -4,8 +4,17 @@ import sys
 from pathlib import Path
 
 SRC_DIR = Path(__file__).resolve().parents[2]
-PROJECT_ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(SRC_DIR))
+
+
+def find_project_root(start: Path) -> Path:
+    for candidate in [start, *start.parents]:
+        if (candidate / "pyproject.toml").exists():
+            return candidate
+    return start
+
+
+PROJECT_ROOT = find_project_root(Path(__file__).resolve())
 
 
 def load_dotenv(path: Path) -> None:
