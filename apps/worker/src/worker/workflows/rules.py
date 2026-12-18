@@ -1,9 +1,11 @@
 import base64
 import json
 import re
+import unicodedata
 from dataclasses import dataclass, field
 from email import policy
 from email.parser import BytesParser
+from pathlib import Path
 
 MAX_COMPONENT_LENGTH = 80
 QUARANTINE_DIR = "A-verifier"
@@ -21,10 +23,8 @@ def normalize_unc_root(value: str) -> str:
 
 def load_project_env() -> None:
     import os
-    from pathlib import Path
 
-    start = Path(__file__).resolve()
-    for candidate in [start, *start.parents]:
+    for candidate in [Path(__file__).resolve(), *Path(__file__).resolve().parents]:
         env_file = candidate / ".env"
         if not env_file.exists():
             continue
@@ -33,8 +33,44 @@ def load_project_env() -> None:
             if not line or line.startswith("#") or "=" not in line:
                 continue
             key, _, value = line.partition("=")
-            os.environ.setdefault(key.strip(), value.strip())
+            os.environ.setdefault(key.strip(), value.strip().strip('"'))
         return
+
+
+def project_root() -> Path:
+    for candidate in [Path(__file__).resolve(), *Path(__file__).resolve().parents]:
+        if (candidate / "pyproject.toml").exists():
+            return candidate
+    return Path(__file__).resolve().parent
+
+
+LEGAL_WORDS = frozenset(
+    {
+        "mr", "mme", "monsieur", "madame", "earl", "sas", "sasu", "sarl",
+        "eurl", "sa", "societe", "ste", "entrainement", "ecurie", "d", "de",
+        "du", "la", "le", "les", "et",
+    }
+)
+
+
+def normalize_client_key(name: str) -> str:
+    v = unicodedata.normalize("NFD", name or "")
+    v = "".join(c for c in v if unicodedata.category(c) != "Mn")
+    v = re.sub(r"[^a-z0-9]+", " ", v.lower()).strip()
+    tokens = sorted(t for t in v.split() if t not in LEGAL_WORDS)
+    return " ".join(tokens)
+
+
+def load_aliases(path: str) -> dict:
+    if not path:
+        return {}
+    p = Path(path)
+    if not p.is_absolute():
+        p = project_root() / path
+    if not p.exists():
+        return {}
+    data = json.loads(p.read_text(encoding="utf-8"))
+    return {normalize_client_key(k): v for k, v in data.items()}
 
 
 @dataclass

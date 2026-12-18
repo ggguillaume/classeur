@@ -89,6 +89,22 @@ curl -X POST https://api.mistral.ai/v1/workflows/tri-pdf-mails/execute \
 uv run pytest
 ```
 
+## Dossiers clients : regrouper les noms proches
+
+Le nom du client extrait est normalisé (minuscules, sans accents, mots
+juridiques retirés, mots réordonnés) : « Fabrice Chappet », « Mr Ecurie
+Chappet Fabrice » produisent la même clé et sont **regroupés dans le même
+dossier** (le dossier existant est réutilisé).
+
+- Alias explicites (cas litigieux) : fichier JSON pointé par
+  `CLIENT_ALIASES_FILE` dans `.env`, ex. `clients_aliases.json` :
+  `{"Mr Ecurie Chappet Fabrice": "Chappet Fabrice"}`
+- Fusionner les dossiers déjà créés en doublon :
+  ```powershell
+  uv run python scripts/merge_duplicate_clients.py --root "\\192.168.0.100\travaux\PDF" --dry-run
+  uv run python scripts/merge_duplicate_clients.py --root "\\192.168.0.100\travaux\PDF"
+  ```
+
 ## Limites
 
 - Charge utile d'une activity limitée à 2 Mo : en IMAP, chaque pièce jointe est

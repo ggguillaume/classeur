@@ -178,3 +178,16 @@ def test_parse_bodystructure_multipart():
         ("2", "facture.pdf"),
         ("3", "devis.PDF"),
     ]
+
+
+def test_normalize_client_key_groups_variants():
+    assert rules.normalize_client_key("Fabrice Chappet") == rules.normalize_client_key(
+        "Mr Ecurie Chappet Fabrice"
+    )
+    assert rules.normalize_client_key(
+        "SOCIETE D'ENTRAINEMENT HENRI FRANCOIS DEVIN SAS"
+    ) == rules.normalize_client_key("SOCIETE ENTRAINEMENT DEVIN HENRI FRANCOIS")
+    assert rules.normalize_client_key("Frédéric BERMAMN") == "bermamn frederic"
+    assert rules.normalize_client_key("MADAME CAMPION FLORE") != rules.normalize_client_key(
+        "Fabrice Chappet"
+    )

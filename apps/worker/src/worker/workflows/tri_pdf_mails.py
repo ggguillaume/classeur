@@ -60,9 +60,12 @@ async def process_pdf(
     try:
         markdown = await ocr_pdf(pdf_b64)
         extraction = await extract_client_cheval(markdown)
+        client_folder = None
+        if extraction["client"]:
+            client_folder = await resolve_client_folder(extraction["client"])
         needs_review = not rules.is_confident(
             rules.Extraction(
-                client=extraction["client"],
+                client=client_folder,
                 cheval=extraction["cheval"],
                 confiance=extraction["confiance"],
                 motif=extraction["motif"],
@@ -70,7 +73,7 @@ async def process_pdf(
             confidence_threshold,
         )
         relative_path = rules.build_destination(
-            extraction["client"],
+            client_folder,
             extraction["cheval"],
             filename,
             needs_review,
@@ -277,6 +280,22 @@ async def extract_client_cheval(markdown: str) -> dict:
         "confiance": extraction.confiance,
         "motif": extraction.motif,
     }
+
+
+@workflows.activity(start_to_close_timeout=timedelta(minutes=1))
+async def resolve_client_folder(client: str) -> str:
+    rules.load_project_env()
+    root = rules.normalize_unc_root(os.environ["NETWORK_SHARE_ROOT"])
+    aliases = rules.load_aliases(os.environ.get("CLIENT_ALIASES_FILE", ""))
+    key = rules.normalize_client_key(client)
+    if key in aliases:
+        return aliases[key]
+    if os.path.isdir(root):
+        for entry in os.listdir(root):
+            if os.path.isdir(os.path.join(root, entry)):
+                if rules.normalize_client_key(entry) == key:
+                    return entry
+    return rules.sanitize_component(client)
 
 
 @workflows.activity(start_to_close_timeout=timedelta(minutes=2))
