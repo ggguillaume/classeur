@@ -36,7 +36,15 @@ Le fichier `.env` est lu automatiquement par `worker.py` au démarrage
 ## Lancement du worker (sur le poste qui voit le partage réseau)
 
 ```bash
-uv run python apps/worker/src/worker/entrypoints/worker.py
+cd apps/worker/src
+uv run python -m worker.entrypoints.worker
+```
+
+Sous Windows 11 (PowerShell) :
+
+```powershell
+cd apps\worker\src
+uv run python -m worker.entrypoints.worker
 ```
 
 Sous Windows 11, `DEPLOYMENT_NAME` doit être défini (dans `.env` ou via
@@ -47,7 +55,7 @@ Sous Windows 11, `DEPLOYMENT_NAME` doit être défini (dans `.env` ou via
 ## Planification (toutes les 15 minutes)
 
 ```bash
-uv run python scripts/create_schedule.py
+uv run --env-file .env python scripts/create_schedule.py
 ```
 
 Le schedule déclenche `tri-pdf-mails` avec

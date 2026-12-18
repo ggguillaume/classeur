@@ -3,8 +3,8 @@ import os
 from datetime import timedelta
 
 import mistralai.workflows as workflows
-from mistralai.client import Mistral
 from mistralai.workflows import Depends
+from mistralai.workflows.client import get_mistral_client
 from mistralai.workflows.plugins.mistralai.connectors import (
     ConnectorClient,
     connector,
@@ -84,27 +84,27 @@ async def get_attachment(
 
 @workflows.activity(start_to_close_timeout=timedelta(minutes=5))
 async def ocr_pdf(pdf_b64: str) -> str:
-    async with Mistral(api_key=os.environ["MISTRAL_API_KEY"]) as client:
-        response = await client.ocr.process_async(
-            model=OCR_MODEL,
-            document={
-                "type": "document_url",
-                "document_url": f"data:application/pdf;base64,{pdf_b64}",
-            },
-        )
+    client = get_mistral_client()
+    response = await client.ocr.process_async(
+        model=OCR_MODEL,
+        document={
+            "type": "document_url",
+            "document_url": f"data:application/pdf;base64,{pdf_b64}",
+        },
+    )
     return "\n\n".join(page.markdown for page in response.pages)
 
 
 @workflows.activity(start_to_close_timeout=timedelta(minutes=3))
 async def extract_client_cheval(markdown: str) -> dict:
-    async with Mistral(api_key=os.environ["MISTRAL_API_KEY"]) as client:
-        response = await client.chat.complete_async(
-            model=EXTRACT_MODEL,
-            messages=[
-                {"role": "user", "content": EXTRACTION_PROMPT + markdown[:100000]}
-            ],
-            response_format={"type": "json_object"},
-        )
+    client = get_mistral_client()
+    response = await client.chat.complete_async(
+        model=EXTRACT_MODEL,
+        messages=[
+            {"role": "user", "content": EXTRACTION_PROMPT + markdown[:100000]}
+        ],
+        response_format={"type": "json_object"},
+    )
     content = response.choices[0].message.content or "{}"
     extraction = rules.parse_extraction(content)
     return {

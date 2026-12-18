@@ -37,13 +37,11 @@ async def main() -> None:
             "NETWORK_SHARE_ROOT."
         )
     import mistralai.workflows as workflows
-    from mistralai.client import Mistral
 
-    async with Mistral(api_key=os.environ["MISTRAL_API_KEY"]) as client:
-        workflow_classes = workflows.discover_all_workflows_in_package(
-            "worker.workflows"
-        )
-        await client.run_worker(workflow_classes)
+    workflow_classes = workflows.discover_all_workflows_in_package(
+        "worker.workflows"
+    )
+    await workflows.run_worker(workflow_classes)
 
 
 if __name__ == "__main__":
