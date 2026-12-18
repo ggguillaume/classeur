@@ -17,7 +17,6 @@ from worker.workflows import rules
 
 gmail_connector = connector("gmail", run_as="deployment", auto_auth=False)
 
-GMAIL_API_BASE = "https://gmail.googleapis.com/gmail/v1"
 OCR_MODEL = "mistral-ocr-latest"
 EXTRACT_MODEL = "mistral-small-latest"
 
@@ -104,7 +103,7 @@ async def list_pdf_message_ids(
 ) -> list[str]:
     async with gmail.http_client() as http:
         response = await http.get(
-            f"{GMAIL_API_BASE}/users/me/messages",
+            "users/me/messages",
             params={"q": query, "maxResults": str(max_results)},
         )
         response.raise_for_status()
@@ -119,7 +118,7 @@ async def get_message(
 ) -> dict:
     async with gmail.http_client() as http:
         response = await http.get(
-            f"{GMAIL_API_BASE}/users/me/messages/{message_id}",
+            f"users/me/messages/{message_id}",
             params={"format": "full"},
         )
         response.raise_for_status()
@@ -134,7 +133,7 @@ async def get_attachment(
 ) -> str:
     async with gmail.http_client() as http:
         response = await http.get(
-            f"{GMAIL_API_BASE}/users/me/messages/{message_id}/attachments/{attachment_id}"
+            f"users/me/messages/{message_id}/attachments/{attachment_id}"
         )
         response.raise_for_status()
         data = response.json()
@@ -150,7 +149,7 @@ async def archive_message(
 ) -> None:
     async with gmail.http_client() as http:
         response = await http.post(
-            f"{GMAIL_API_BASE}/users/me/messages/{message_id}/modify",
+            f"users/me/messages/{message_id}/modify",
             json={"removeLabelIds": ["INBOX"]},
         )
         response.raise_for_status()
