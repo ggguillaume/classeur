@@ -145,6 +145,13 @@ async def archive_message(
 
 
 def imap_connect() -> imaplib.IMAP4_SSL:
+    rules.load_project_env()
+    required = ["IMAP_HOST", "IMAP_USER", "IMAP_PASSWORD"]
+    missing = [name for name in required if not os.environ.get(name)]
+    if missing:
+        raise RuntimeError(
+            f"Variables manquantes dans le .env du projet : {', '.join(missing)}"
+        )
     host = os.environ["IMAP_HOST"]
     port = int(os.environ.get("IMAP_PORT", "993"))
     imap = imaplib.IMAP4_SSL(host, port)
@@ -233,6 +240,9 @@ async def extract_client_cheval(markdown: str) -> dict:
 
 @workflows.activity(start_to_close_timeout=timedelta(minutes=2))
 async def write_pdf_file(relative_path: str, pdf_b64: str) -> str:
+    rules.load_project_env()
+    if not os.environ.get("NETWORK_SHARE_ROOT"):
+        raise RuntimeError("NETWORK_SHARE_ROOT manquant dans le .env du projet")
     root = os.environ["NETWORK_SHARE_ROOT"].rstrip("/\\")
     destination = os.path.join(root, *relative_path.split("/"))
     os.makedirs(os.path.dirname(destination), exist_ok=True)
