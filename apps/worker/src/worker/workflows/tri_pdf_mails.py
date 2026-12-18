@@ -1,4 +1,5 @@
 import base64
+import imaplib
 import os
 from datetime import timedelta
 
@@ -30,9 +31,57 @@ Texte du document :
 
 
 class TriPdfMailsInput(BaseModel):
+    mail_source: str = "gmail"
     query: str = "in:inbox has:attachment filename:pdf"
     max_messages: int = 20
     confidence_threshold: float = 0.8
+    imap_mailbox: str = "INBOX"
+    imap_processed_folder: str = "Traites"
+
+
+async def process_pdf(
+    summary: dict,
+    message_id: str,
+    filename: str,
+    pdf_b64: str,
+    confidence_threshold: float,
+) -> bool:
+    try:
+        markdown = await ocr_pdf(pdf_b64)
+        extraction = await extract_client_cheval(markdown)
+        needs_review = not rules.is_confident(
+            rules.Extraction(
+                client=extraction["client"],
+                cheval=extraction["cheval"],
+                confiance=extraction["confiance"],
+                motif=extraction["motif"],
+            ),
+            confidence_threshold,
+        )
+        relative_path = rules.build_destination(
+            extraction["client"],
+            extraction["cheval"],
+            filename,
+            needs_review,
+        )
+        destination = await write_pdf_file(relative_path, pdf_b64)
+        entry = {
+            "message_id": message_id,
+            "file": filename,
+            "destination": destination,
+            "confiance": extraction["confiance"],
+            "motif": extraction["motif"],
+        }
+        if needs_review:
+            summary["quarantined"].append(entry)
+        else:
+            summary["classified"].append(entry)
+        return True
+    except Exception as error:
+        summary["errors"].append(
+            {"message_id": message_id, "file": filename, "error": str(error)}
+        )
+        return False
 
 
 @workflows.activity(start_to_close_timeout=timedelta(minutes=1))
@@ -82,6 +131,73 @@ async def get_attachment(
     ).decode("ascii")
 
 
+@workflows.activity(start_to_close_timeout=timedelta(minutes=1))
+async def archive_message(
+    message_id: str,
+    gmail: ConnectorClient = Depends(gmail_connector),
+) -> None:
+    async with gmail.http_client() as http:
+        response = await http.post(
+            f"{GMAIL_API_BASE}/users/me/messages/{message_id}/modify",
+            json={"removeLabelIds": ["INBOX"]},
+        )
+        response.raise_for_status()
+
+
+def imap_connect() -> imaplib.IMAP4_SSL:
+    host = os.environ["IMAP_HOST"]
+    port = int(os.environ.get("IMAP_PORT", "993"))
+    imap = imaplib.IMAP4_SSL(host, port)
+    imap.login(os.environ["IMAP_USER"], os.environ["IMAP_PASSWORD"])
+    return imap
+
+
+@workflows.activity(start_to_close_timeout=timedelta(minutes=1))
+async def imap_list_unseen(max_results: int, mailbox: str) -> list[str]:
+    imap = imap_connect()
+    try:
+        imap.select(mailbox)
+        status, data = imap.uid("search", None, "UNSEEN")
+        if status != "OK":
+            return []
+        uids = data[0].split()
+        return [u.decode("ascii") for u in uids[:max_results]]
+    finally:
+        imap.logout()
+
+
+@workflows.activity(start_to_close_timeout=timedelta(minutes=2))
+async def imap_fetch_message(uid: str, mailbox: str) -> str:
+    imap = imap_connect()
+    try:
+        imap.select(mailbox)
+        status, data = imap.uid("fetch", uid, "(BODY.PEEK[])")
+        if status != "OK" or not data or data[0] is None:
+            raise RuntimeError(f"IMAP fetch failed for uid {uid}")
+        raw = data[0][1]
+        return base64.b64encode(raw).decode("ascii")
+    finally:
+        imap.logout()
+
+
+@workflows.activity(start_to_close_timeout=timedelta(minutes=1))
+async def imap_mark_processed(
+    uid: str, mailbox: str, processed_folder: str
+) -> None:
+    imap = imap_connect()
+    try:
+        imap.select(mailbox)
+        status, _ = imap.uid("copy", uid, processed_folder)
+        if status != "OK":
+            raise RuntimeError(
+                f"IMAP copy vers {processed_folder} a echoue pour uid {uid}"
+            )
+        imap.uid("store", uid, "+FLAGS", "(\\Deleted)")
+        imap.expunge()
+    finally:
+        imap.logout()
+
+
 @workflows.activity(start_to_close_timeout=timedelta(minutes=5))
 async def ocr_pdf(pdf_b64: str) -> str:
     client = get_mistral_client()
@@ -128,83 +244,62 @@ async def write_pdf_file(relative_path: str, pdf_b64: str) -> str:
     return destination
 
 
-@workflows.activity(start_to_close_timeout=timedelta(minutes=1))
-async def archive_message(
-    message_id: str,
-    gmail: ConnectorClient = Depends(gmail_connector),
-) -> None:
-    async with gmail.http_client() as http:
-        response = await http.post(
-            f"{GMAIL_API_BASE}/users/me/messages/{message_id}/modify",
-            json={"removeLabelIds": ["INBOX"]},
-        )
-        response.raise_for_status()
-
-
 @workflows.workflow.define(name="tri-pdf-mails")
 @uses_connectors(gmail_connector)
 class TriPdfMailsWorkflow:
     @workflows.workflow.entrypoint
     async def run(self, input: TriPdfMailsInput) -> dict:
-        message_ids = await list_pdf_message_ids(
-            input.query, input.max_messages
-        )
         summary: dict = {
             "processed_messages": 0,
             "classified": [],
             "quarantined": [],
             "errors": [],
         }
-        for message_id in message_ids:
-            message = await get_message(message_id)
-            attachments = rules.extract_pdf_attachments(message)
-            if not attachments:
-                continue
-            message_failed = False
-            for attachment in attachments:
-                try:
+        if input.mail_source == "imap":
+            uids = await imap_list_unseen(input.max_messages, input.imap_mailbox)
+            for uid in uids:
+                raw_b64 = await imap_fetch_message(uid, input.imap_mailbox)
+                attachments = rules.extract_pdf_attachments_mime(raw_b64)
+                if not attachments:
+                    continue
+                message_failed = False
+                for attachment in attachments:
+                    ok = await process_pdf(
+                        summary,
+                        uid,
+                        attachment["filename"],
+                        attachment["payload_b64"],
+                        input.confidence_threshold,
+                    )
+                    message_failed = message_failed or not ok
+                if not message_failed:
+                    await imap_mark_processed(
+                        uid, input.imap_mailbox, input.imap_processed_folder
+                    )
+                    summary["processed_messages"] += 1
+        else:
+            message_ids = await list_pdf_message_ids(
+                input.query, input.max_messages
+            )
+            for message_id in message_ids:
+                message = await get_message(message_id)
+                attachments = rules.extract_pdf_attachments(message)
+                if not attachments:
+                    continue
+                message_failed = False
+                for attachment in attachments:
                     pdf_b64 = await get_attachment(
                         message_id, attachment["attachment_id"]
                     )
-                    markdown = await ocr_pdf(pdf_b64)
-                    extraction = await extract_client_cheval(markdown)
-                    needs_review = not rules.is_confident(
-                        rules.Extraction(
-                            client=extraction["client"],
-                            cheval=extraction["cheval"],
-                            confiance=extraction["confiance"],
-                            motif=extraction["motif"],
-                        ),
+                    ok = await process_pdf(
+                        summary,
+                        message_id,
+                        attachment["filename"],
+                        pdf_b64,
                         input.confidence_threshold,
                     )
-                    relative_path = rules.build_destination(
-                        extraction["client"],
-                        extraction["cheval"],
-                        attachment["filename"],
-                        needs_review,
-                    )
-                    destination = await write_pdf_file(relative_path, pdf_b64)
-                    entry = {
-                        "message_id": message_id,
-                        "file": attachment["filename"],
-                        "destination": destination,
-                        "confiance": extraction["confiance"],
-                        "motif": extraction["motif"],
-                    }
-                    if needs_review:
-                        summary["quarantined"].append(entry)
-                    else:
-                        summary["classified"].append(entry)
-                except Exception as error:
-                    message_failed = True
-                    summary["errors"].append(
-                        {
-                            "message_id": message_id,
-                            "file": attachment["filename"],
-                            "error": str(error),
-                        }
-                    )
-            if not message_failed:
-                await archive_message(message_id)
-                summary["processed_messages"] += 1
+                    message_failed = message_failed or not ok
+                if not message_failed:
+                    await archive_message(message_id)
+                    summary["processed_messages"] += 1
         return summary

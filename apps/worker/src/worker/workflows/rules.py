@@ -1,6 +1,9 @@
+import base64
 import json
 import re
 from dataclasses import dataclass, field
+from email import policy
+from email.parser import BytesParser
 
 MAX_COMPONENT_LENGTH = 80
 QUARANTINE_DIR = "A-verifier"
@@ -86,4 +89,23 @@ def extract_pdf_attachments(message: dict) -> list[dict]:
 
     payload = message.get("payload") or {}
     walk(payload)
+    return found
+
+
+def extract_pdf_attachments_mime(raw_b64: str) -> list[dict]:
+    raw = base64.b64decode(raw_b64)
+    message = BytesParser(policy=policy.default).parsebytes(raw)
+    found: list[dict] = []
+    for part in message.walk():
+        filename = part.get_filename()
+        if not filename or not filename.lower().endswith(".pdf"):
+            continue
+        payload = part.get_payload(decode=True)
+        if payload:
+            found.append(
+                {
+                    "filename": filename,
+                    "payload_b64": base64.b64encode(payload).decode("ascii"),
+                }
+            )
     return found

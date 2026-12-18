@@ -112,3 +112,40 @@ def test_extract_pdf_attachments_nested():
 def test_extract_pdf_attachments_empty():
     assert rules.extract_pdf_attachments({"payload": {}}) == []
     assert rules.extract_pdf_attachments({}) == []
+
+
+def test_extract_pdf_attachments_mime():
+    import base64
+    from email.message import EmailMessage
+
+    msg = EmailMessage()
+    msg["From"] = "a@b.c"
+    msg["Subject"] = "facture"
+    msg.set_content("voir piece jointe")
+    msg.add_attachment(
+        b"%PDF-fake-content",
+        maintype="application",
+        subtype="pdf",
+        filename="facture.pdf",
+    )
+    msg.add_attachment(
+        b"image-bytes",
+        maintype="image",
+        subtype="png",
+        filename="logo.png",
+    )
+    raw_b64 = base64.b64encode(msg.as_bytes()).decode("ascii")
+    found = rules.extract_pdf_attachments_mime(raw_b64)
+    assert len(found) == 1
+    assert found[0]["filename"] == "facture.pdf"
+    assert base64.b64decode(found[0]["payload_b64"]) == b"%PDF-fake-content"
+
+
+def test_extract_pdf_attachments_mime_without_pdf():
+    import base64
+    from email.message import EmailMessage
+
+    msg = EmailMessage()
+    msg.set_content("texte seul")
+    raw_b64 = base64.b64encode(msg.as_bytes()).decode("ascii")
+    assert rules.extract_pdf_attachments_mime(raw_b64) == []

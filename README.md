@@ -7,8 +7,14 @@ Les PDF illisibles ou à faible confiance partent dans `A-verifier/`.
 
 ## Prérequis
 
-- Un credential **gmail** partagé au niveau **workspace** dans Mistral Studio
-  (le schedule tourne en tant que déploiement, jamais en OBO).
+- **Source `gmail`** : un credential **gmail** partagé au niveau **workspace** dans
+  Mistral Studio (le schedule tourne en tant que déploiement, jamais en OBO).
+- **Source `imap`** : aucune configuration Studio requise — le worker se connecte
+  directement en IMAP (SSL, port 993) avec `IMAP_HOST`, `IMAP_USER`,
+  `IMAP_PASSWORD` (mot de passe d'application recommandé) dans `.env`.
+  Choisir la source avec `MAIL_SOURCE=imap` (ou `gmail`) dans `.env`.
+  En IMAP, les mails traités sont déplacés vers le dossier `Traites`
+  (`IMAP_PROCESSED_FOLDER`) ; seuls les mails **non lus** de `INBOX` sont balayés.
 - Un **secret de workspace** (ou variable d'environnement) `MISTRAL_API_KEY`.
 - Le chemin du partage réseau dans `NETWORK_SHARE_ROOT`
   (ex. `\\serveur\partage\PDF` sous Windows, `/mnt/partage/PDF` sous Linux),

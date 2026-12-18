@@ -11,7 +11,11 @@ async def main() -> None:
             workflow_identifier="tri-pdf-mails",
             deployment_name=os.environ.get("DEPLOYMENT_NAME", "tri-pdf-mails"),
             schedule=models.ScheduleDefinition(
-                input={"max_messages": 20, "confidence_threshold": 0.8},
+                input={
+                    "mail_source": os.environ.get("MAIL_SOURCE", "gmail"),
+                    "max_messages": 20,
+                    "confidence_threshold": 0.8,
+                },
                 intervals=[models.ScheduleInterval(every="PT15M")],
             ),
         )
