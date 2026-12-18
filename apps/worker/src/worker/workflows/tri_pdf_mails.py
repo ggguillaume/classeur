@@ -20,7 +20,7 @@ gmail_connector = connector("gmail", run_as="deployment", auto_auth=False)
 OCR_MODEL = "mistral-ocr-latest"
 EXTRACT_MODEL = "mistral-small-latest"
 
-EXTRACTION_PROMPT = """Tu es un extracteur de données pour un centre équestre.
+EXTRACTION_PROMPT = """Tu es un extracteur de données pour une clinique vétérinaire.
 À partir du texte d'un document PDF, extrais les informations suivantes.
 
 Rôles à distinguer impérativement :
