@@ -21,6 +21,12 @@ def load_dotenv(path: Path) -> None:
 
 async def main() -> None:
     load_dotenv(PROJECT_ROOT / ".env")
+    if not os.environ.get("MISTRAL_API_KEY"):
+        raise SystemExit(
+            "MISTRAL_API_KEY manquant : copiez .env.example en .env a la racine "
+            "du projet, puis renseignez MISTRAL_API_KEY, DEPLOYMENT_NAME et "
+            "NETWORK_SHARE_ROOT."
+        )
     import mistralai.workflows as workflows
     from mistralai.client import Mistral
 
