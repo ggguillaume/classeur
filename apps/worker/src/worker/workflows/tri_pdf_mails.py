@@ -24,10 +24,18 @@ EXTRACTION_PROMPT = """Tu es un extracteur de données pour un centre équestre.
 À partir du texte d'un document PDF, extrais les informations suivantes.
 
 Rôles à distinguer impérativement :
-- "client" = le PROPRIÉTAIRE du cheval (ligne « Client », « Propriétaire », adresse de facturation du propriétaire).
-- "veterinaire" = le vétérinaire praticien émetteur du document (ligne « Vétérinaire », « Dr ... », en-tête de clinique vétérinaire). NE JAMAIS mettre le vétérinaire dans "client".
+- "client" = le PROPRIÉTAIRE du cheval (ligne « Client », « Propriétaire », premier bloc d'adresse destinataire, adresse de facturation du propriétaire).
+- "veterinaire" = le vétérinaire praticien émetteur (ligne « Vétérinaire », « Dr ... », bloc d'adresse contenant "DR" ou "VÉTÉRINAIRE", ou nom de clinique vétérinaire). NE JAMAIS mettre le vétérinaire dans "client" : un nom contenant "DR" ou "VÉTÉRINAIRE" ne peut PAS être le client.
 - "cheval" = le nom du cheval concerné.
 - "type_document" = facture, devis, compte-rendu vétérinaire, analyse de laboratoire, ordonnance, autre.
+
+Règles spécifiques aux rapports de laboratoire (en-tête LABÉO / Santé-Animale / COFRAC) :
+- Le document comporte DEUX blocs d'adresse : le PREMIER bloc est le client (ex. société d'entraînement destinataire), tout bloc suivant contenant "DR", "VÉTÉRINAIRE" ou une clinique vétérinaire est le vétérinaire.
+- Le cheval se trouve sous « Identification du cheval » / « Horse's identity », champ « Nom » / « Name ».
+
+Exemple (rapport de laboratoire LABÉO) :
+texte : "LABÉO ... SOCIETE D'ENTRAINEMENT HENRI FRANCOIS DEVIN SAS, 32 AVENUE DU GENERAL LECLERC, 60270 GOUVIEUX / MADAME CAMPION FLORE, DR VETERINAIRE, EQUICARE VETERINAIRES EQUINS ... / Identification du cheval (Horse's identity) - Nom (Name) : ADALET"
+réponse : {"client": "SOCIETE D'ENTRAINEMENT HENRI FRANCOIS DEVIN SAS", "cheval": "ADALET", "veterinaire": "MADAME CAMPION FLORE", "type_document": "analyse de laboratoire", "confiance": 0.95, "motif": "1er bloc = client, bloc DR VETERINAIRE = vétérinaire"}
 
 Réponds UNIQUEMENT avec un objet JSON valide, sans texte autour :
 {"client": "<nom du propriétaire ou null>", "cheval": "<nom du cheval ou null>", "veterinaire": "<nom du vétérinaire ou null>", "type_document": "<type>", "confiance": <nombre entre 0 et 1>, "motif": "<justification courte>"}
