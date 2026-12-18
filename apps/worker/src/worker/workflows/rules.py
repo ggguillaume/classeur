@@ -139,6 +139,12 @@ def extract_pdf_attachments_mime(raw_b64: str) -> list[dict]:
     return found
 
 
+def _as_str(value) -> str:
+    if isinstance(value, bytes):
+        return value.decode("utf-8", "ignore")
+    return str(value)
+
+
 def parse_bodystructure(node, prefix="", out=None) -> list:
     if out is None:
         out = []
@@ -147,11 +153,7 @@ def parse_bodystructure(node, prefix="", out=None) -> list:
     first = node[0]
     if not isinstance(first, (str, bytes)):
         return out
-    ptype = (
-        first.decode("ascii", "ignore").lower()
-        if isinstance(first, bytes)
-        else first.lower()
-    )
+    ptype = _as_str(first).lower()
     if ptype in ("multipart", "message"):
         children = node[-1] if isinstance(node[-1], (list, tuple)) else []
         for i, sub in enumerate(children, 1):
@@ -162,16 +164,17 @@ def parse_bodystructure(node, prefix="", out=None) -> list:
         name = None
         if isinstance(params, dict):
             for k, v in params.items():
-                if str(k).lower() == "name":
+                if _as_str(k).lower() == "name":
                     name = v
         elif isinstance(params, (list, tuple)):
             for pair in params:
                 if (
                     isinstance(pair, (list, tuple))
                     and len(pair) >= 2
-                    and str(pair[0]).lower() == "name"
+                    and _as_str(pair[0]).lower() == "name"
                 ):
                     name = pair[1]
-        if name and str(name).lower().endswith(".pdf"):
-            out.append((prefix, str(name)))
+        name = _as_str(name) if name is not None else None
+        if name and name.lower().endswith(".pdf"):
+            out.append((prefix, name))
     return out
